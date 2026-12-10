@@ -128,6 +128,7 @@ const translations: Record<string, Record<string, string>> = {
     "sync.export": "Export backup",
     "sync.recovery": "Drafts from other tabs are available on this device.",
     "sync.recover": "Recover draft",
+    "sync.dismiss_recovery": "Hide",
 
     "header.theme_light": "Light mode",
     "header.theme_dark": "Dark mode",
@@ -595,6 +596,7 @@ const translations: Record<string, Record<string, string>> = {
     "sync.export": "Exporter une copie",
     "sync.recovery": "Des brouillons d’autres onglets sont disponibles sur cet appareil.",
     "sync.recover": "Récupérer le brouillon",
+    "sync.dismiss_recovery": "Masquer",
 
     "header.theme_light": "Mode clair",
     "header.theme_dark": "Mode sombre",

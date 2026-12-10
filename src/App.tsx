@@ -106,7 +106,7 @@ function Workspace({ authState, pendingShare, setPendingShare }: WorkspaceProps)
     path,
     navigating,
     saving,
-    saveError, retrySave, reloadSaved, exportBackup, recoveryDrafts, recoverDraft,
+    saveError, retrySave, reloadSaved, exportBackup, recoveryDrafts, recoverDraft, dismissRecovery,
     currentBoard,
     navigate,
     addCard,
@@ -668,6 +668,7 @@ function Workspace({ authState, pendingShare, setPendingShare }: WorkspaceProps)
         <span>{t("sync.recovery")}</span>
         {recoveryDrafts.map((draft) => <button key={draft.key} onClick={() => recoverDraft(draft)}>{t("sync.recover")} {draft.savedAt}</button>)}
         <button onClick={exportBackup}>{t("sync.export")}</button>
+        <button onClick={dismissRecovery}>{t("sync.dismiss_recovery")}</button>
       </div>}
       <Header
         path={showingView ? [] : resolveTab(path)}
