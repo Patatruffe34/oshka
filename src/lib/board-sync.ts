@@ -88,18 +88,23 @@ export interface Draft {
   savedAt: IsoDateTime;
 }
 
+export type OtherDraft = Draft & { key: string };
+
 export interface DraftStore {
   read(): Draft | null;
   write(value: Draft): void;
   clear(): void;
   /** Drafts left by other tabs, for recovery */
-  others(): (Draft & { key: string })[];
+  others(): OtherDraft[];
+  visibleOthers(): OtherDraft[];
+  dismiss(drafts: OtherDraft[]): void;
 }
 
 // A draft belongs to one account and one browser tab. Other tabs never replace
 // it. Closed-tab drafts remain available for explicit recovery/export.
 export function draftStore(uid: string): DraftStore {
   const prefix = `oshka_draft_v1:${encodeURIComponent(uid)}:`;
+  const dismissedKey = `oshka_draft_dismissed_v1:${encodeURIComponent(uid)}`;
   const key = prefix + crypto.randomUUID();
   let previousKey: string | null = null, previousValue: string | null = null;
   try {
@@ -113,12 +118,28 @@ export function draftStore(uid: string): DraftStore {
     if (previousKey && previousValue && localStorage.getItem(previousKey) === previousValue) localStorage.removeItem(previousKey);
     previousValue = null;
   };
+  let dismissed: Record<string, IsoDateTime> = {};
+  const readDismissed = () => {
+    try { return JSON.parse(localStorage.getItem(dismissedKey) || "{}") as typeof dismissed; }
+    catch { return {}; }
+  };
+  const others = (): OtherDraft[] => {
+    try { return Object.keys(localStorage).filter((k) => k.startsWith(prefix) && k !== key && !(k === previousKey && previousValue === localStorage.getItem(k))).map((k) => ({ key: k, ...JSON.parse(localStorage.getItem(k) ?? "null") })); } catch { return []; }
+  };
   return {
     read() { try { return JSON.parse(localStorage.getItem(key) || previousValue || "null"); } catch { return null; } },
     write(value) { localStorage.setItem(key, JSON.stringify(value)); clearPrevious(); },
     clear() { localStorage.removeItem(key); clearPrevious(); },
-    others() {
-      try { return Object.keys(localStorage).filter((k) => k.startsWith(prefix) && k !== key && !(k === previousKey && previousValue === localStorage.getItem(k))).map((k) => ({ key: k, ...JSON.parse(localStorage.getItem(k) ?? "null") })); } catch { return []; }
+    others,
+    visibleOthers() {
+      const hidden = { ...readDismissed(), ...dismissed };
+      return others().filter((draft) => !Object.hasOwn(hidden, draft.key) || hidden[draft.key] !== draft.savedAt);
+    },
+    dismiss(drafts) {
+      const hidden = { ...readDismissed(), ...dismissed, ...Object.fromEntries(drafts.map((draft) => [draft.key, draft.savedAt])) };
+      const current = Object.fromEntries(others().filter((draft) => Object.hasOwn(hidden, draft.key) && hidden[draft.key] === draft.savedAt).map((draft) => [draft.key, draft.savedAt]));
+      try { localStorage.setItem(dismissedKey, JSON.stringify(current)); dismissed = {}; }
+      catch { dismissed = current; }
     },
   };
 }

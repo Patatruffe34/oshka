@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { doc, getDoc, runTransaction, onSnapshot, type DocumentData, type DocumentSnapshot } from "firebase/firestore";
-import { mergeBoardState, boardStateEqual, encodeBoard, draftStore, type Draft } from "../lib/board-sync";
+import { mergeBoardState, boardStateEqual, encodeBoard, draftStore, type Draft, type OtherDraft } from "../lib/board-sync";
 import { db } from "../lib/firebase";
 import { cardIdFromHash, findLinkedCard, type CardLinkTarget } from "../lib/card-links";
 import {
@@ -126,6 +126,7 @@ interface Session {
   export: () => void;
   reload: () => Promise<void>;
   recover: (draft: Draft) => void;
+  dismissRecovery: (drafts: OtherDraft[]) => void;
 }
 
 /** Encode path as URL hash: #col1:card1/col2:card2 */
@@ -180,7 +181,7 @@ export function useBoard(userId: string | null | undefined) {
   const [navigating, setNavigating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<SaveError | null>(null);
-  const [recoveryDrafts, setRecoveryDrafts] = useState<(Draft & { key: string })[]>([]);
+  const [recoveryDrafts, setRecoveryDrafts] = useState<OtherDraft[]>([]);
   const sessionRef = useRef<Session | null>(null);
   const delayed = useRef(new Set<ReturnType<typeof setTimeout>>());
 
@@ -215,7 +216,7 @@ export function useBoard(userId: string | null | undefined) {
     const session: Session = {
       active: true, loaded: false, dirty: false, inFlight: false, base: null, latest: null, timer: null, snapshotVersion: 0,
       persist: () => undefined, flush: async () => {}, retry: () => {}, schedule: () => {},
-      export: () => {}, reload: async () => {}, recover: () => {},
+      export: () => {}, reload: async () => {}, recover: () => {}, dismissRecovery: () => {},
     };
     sessionRef.current = session;
     needsSave.current = false;
@@ -337,6 +338,10 @@ export function useBoard(userId: string | null | undefined) {
         apply(recovered); session.dirty = true; resetHistory(); session.schedule();
       } catch { setSaveError("conflict"); }
     };
+    session.dismissRecovery = (visible) => {
+      drafts.dismiss(visible);
+      setRecoveryDrafts(drafts.visibleOthers());
+    };
     const receive = (snap: DocumentSnapshot) => {
       session.snapshotVersion++;
       if (!session.active) return;
@@ -354,7 +359,7 @@ export function useBoard(userId: string | null | undefined) {
           session.base = draft ? draft.base : remote;
           session.dirty = Boolean(draft) || !remote;
           apply(draft ? draft.local : (remote || empty()));
-          setRecoveryDrafts(drafts.others());
+          setRecoveryDrafts(drafts.visibleOthers());
           if (session.dirty) session.schedule();
         } else if (remote && !boardStateEqual(remote, session.base)) {
           session.base = remote; apply(remote); resetHistory();
@@ -365,7 +370,7 @@ export function useBoard(userId: string | null | undefined) {
     const ownDraft = drafts.read();
     if (ownDraft?.local?.root && Array.isArray(ownDraft.local.root.columns)) {
       session.loaded = true; session.base = ownDraft.base; session.dirty = true;
-      apply(ownDraft.local); setRecoveryDrafts(drafts.others()); session.schedule();
+      apply(ownDraft.local); setRecoveryDrafts(drafts.visibleOthers()); session.schedule();
     }
     // Keep getDoc for the initial load, but do not let it rewind a newer live
     // snapshot or a user edit that has already arrived.
@@ -1551,6 +1556,7 @@ export function useBoard(userId: string | null | undefined) {
     exportBackup,
     recoveryDrafts,
     recoverDraft,
+    dismissRecovery: () => sessionRef.current?.dismissRecovery(recoveryDrafts),
     currentBoard,
     navigate,
     enterCard,

@@ -33,3 +33,18 @@ it("recovers and retires an unchanged draft after reloading a tab", () => {
   expect(after.others()).toEqual([]); expect(after.read()).toEqual({ local: "resumed" });
   after.clear(); expect(Object.keys(localStorage)).toEqual([]);
 });
+
+it("keeps hidden drafts available for export and shows a newer draft from the same tab", () => {
+  const writer = draftStore("A");
+  writer.write({ ...draft("unsaved"), savedAt: "2026-12-10T08:21:41.333Z" });
+  sessionStorage.clear();
+  const reader = draftStore("A");
+  reader.dismiss(reader.visibleOthers());
+
+  const reloaded = draftStore("A");
+  expect(reloaded.visibleOthers()).toEqual([]);
+  expect(reloaded.others()).toMatchObject([{ local: "unsaved" }]);
+
+  writer.write({ ...draft("new edit"), savedAt: "2026-12-10T08:22:00.000Z" });
+  expect(reloaded.visibleOthers()).toMatchObject([{ local: "new edit" }]);
+});
